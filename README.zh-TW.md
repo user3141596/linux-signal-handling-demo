@@ -91,6 +91,8 @@ wsl --install
 
 ## 編譯與執行
 
+> 第一次操作、或要給組員跟著做：[`docs/HANDS_ON_TUTORIAL.md`](docs/HANDS_ON_TUTORIAL.md) 把下面每一步都加上中文解說，照著打一遍就能重現整個專案。
+
 ```sh
 git clone <你的-repo-網址>
 cd linux-signal-handling-demo
@@ -190,7 +192,8 @@ C 語言「原始碼」完全跨平台——同一份 `signal.h` 程式碼在 x8
 │   └── plain_demo.c     # 沒有任何訊號處理的基準程式，用來對照
 ├── docs/
 │   ├── Linux_Practicum_Final_Report.pptx   # 完整簡報，含英文講稿
-│   └── Chinese_Study_Guide.md               # 逐頁中文解說（個人複習用）
+│   ├── Chinese_Study_Guide.md               # 逐頁中文解說（個人複習用）
+│   └── HANDS_ON_TUTORIAL.md                 # 組員實作教學，一步一步跟著做
 ├── Makefile
 ├── LICENSE
 ├── README.md         # 英文版

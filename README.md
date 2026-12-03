@@ -90,6 +90,8 @@ Restart when prompted, open the installed **Ubuntu** app from the Start menu, an
 
 ## Build & Run
 
+> New to this? [`docs/HANDS_ON_TUTORIAL.md`](docs/HANDS_ON_TUTORIAL.md) walks through every step below with explanations (in Chinese) — handy for teammates running it for the first time.
+
 ```sh
 git clone <your-repo-url>
 cd linux-signal-handling-demo
@@ -189,7 +191,8 @@ C source code is fully portable — the same `signal.h` code compiles unchanged 
 │   └── plain_demo.c     # baseline program with NO signal handling, for comparison
 ├── docs/
 │   ├── Linux_Practicum_Final_Report.pptx   # full slide deck with speaker notes
-│   └── Chinese_Study_Guide.md               # slide-by-slide Chinese explanation (personal study aid)
+│   ├── Chinese_Study_Guide.md               # slide-by-slide Chinese explanation (personal study aid)
+│   └── HANDS_ON_TUTORIAL.md                 # step-by-step walkthrough for teammates (Chinese)
 ├── Makefile
 ├── LICENSE
 ├── README.md         # this file (English)
