@@ -1,0 +1,200 @@
+# Linux 訊號處理、檔案權限與 PATH 示範
+
+[English](README.md) · **繁體中文**
+
+一個小型 C 專案，在單一個終端機程式裡示範三個 Linux 核心機制：**訊號處理（signal handling）**、**檔案權限（file permissions）**、以及 **`PATH` 環境變數**。開發與測試環境為 MacBook Air（M5）上 VMware Fusion 跑的 Ubuntu 26.04 LTS（ARM64 / `aarch64`）。
+
+這個專案原本是「Linux Practicum（Linux實務）」課程的期末報告，但這裡示範的每個概念——攔截訊號、控制檔案權限、把指令註冊進 `PATH`——在日常的 Linux 系統管理與系統程式設計裡都用得到。
+
+## 目錄
+
+- [為什麼做這個專案？](#為什麼做這個專案)
+- [功能](#功能)
+- [示範](#示範)
+- [環境需求](#環境需求)
+- [編譯與執行](#編譯與執行)
+- [把它安裝成系統指令](#把它安裝成系統指令-path-示範)
+- [原理說明](#原理說明)
+- [專案結構](#專案結構)
+- [課程對照](#課程對照)
+- [完整中文導讀](#完整中文導讀)
+- [授權](#授權)
+
+## 為什麼做這個專案？
+
+Linux 課程通常把指令、權限、行程控制、環境變數當成各自獨立的主題來教。這個專案把其中幾個串在一起，用真正的 Linux 使用者（或部署伺服器的工程師）會用的方式：一支能安全回應 `Ctrl+C` 的程式，附帶正確的權限設定，並且像系統指令一樣自己「裝」進環境裡。
+
+## 功能
+
+- 攔截 `SIGINT`（`Ctrl+C`）與 `SIGTERM`（`kill <pid>`），不會讓程式悄悄死掉、什麼都沒清理
+- 附上一支沒有任何訊號處理的基準程式（`plain_demo`），對照出核心的預設行為
+- 同時示範數字式（`chmod 755`）與符號式（`chmod u+x`）兩種權限寫法
+- 示範如何把程式註冊進 `PATH`，讓它表現得像內建指令（`ls`、`gcc` 等）一樣
+- 已驗證在 ARM64（`aarch64`）上能正確編譯與執行，不只是傳統 x86
+
+## 示範
+
+```text
+$ ./signal_demo
+PID: 4821
+Running. Press Ctrl+C, or from another terminal run 'kill -SIGINT 4821' or 'kill -SIGTERM 4821'...
+Running...
+Running...
+^C
+Caught SIGINT (Ctrl+C)
+Running safe shutdown...
+```
+
+從另一個終端機也能直接對它送訊號：
+
+```text
+$ kill -SIGTERM 4821
+```
+```text
+Caught SIGTERM (kill)
+Running safe shutdown...
+```
+
+`SIGKILL`（`kill -SIGKILL <pid>` 或 `kill -9 <pid>`）是唯一的例外——它會立即終止程式，而且**任何程式都無法攔截、阻擋或忽略它**。
+
+對照一下完全沒有處理函式的基準程式：
+
+```text
+$ ./plain_demo
+Running. Try Ctrl+C...
+Running...
+^C
+$
+```
+
+沒有訊息、沒有清理——程式直接消失。這個差異就是這個專案的重點所在。
+
+## 環境需求
+
+- 一台 Linux 機器或虛擬機（已在 Ubuntu 26.04 LTS、ARM64 上測試過）
+- GCC（Debian / Ubuntu 上執行 `sudo apt install build-essential`）
+
+## 編譯與執行
+
+```sh
+git clone <你的-repo-網址>
+cd linux-signal-handling-demo
+make
+./signal_demo
+```
+
+按下 `Ctrl+C` 就能看到處理函式攔截訊號，或從另一個終端機執行：
+
+```sh
+kill -SIGINT <pid>
+kill -SIGTERM <pid>
+```
+
+編譯沒有處理函式的基準程式來對照：
+
+```sh
+make plain_demo
+./plain_demo
+```
+
+## 把它安裝成系統指令（PATH 示範）
+
+```sh
+mkdir -p ~/my_cmds
+cp signal_demo ~/my_cmds/
+echo 'export PATH="$HOME/my_cmds:$PATH"' >> ~/.bashrc
+source ~/.bashrc
+```
+
+現在 `signal_demo` 可以在任何資料夾下執行，不用加 `./`：
+
+```sh
+cd /tmp
+signal_demo
+```
+
+確認實際上會執行哪一個檔案，並確認它不是 shell 內建指令或別名：
+
+```sh
+which signal_demo
+type signal_demo
+```
+
+## 原理說明
+
+### 1. 訊號處理
+
+每個 Linux 行程都有一張由核心維護的**訊號處置表（signal disposition table）**。`signal(SIGINT, handle_signal)` 把 `SIGINT` 那一項從「執行預設動作」改成「改叫這個函式」。這就是為什麼跟一般程式不同，`signal_demo` 會印出自己的訊息、用 `exit(0)` 自己收尾，而不是直接被核心殺掉。
+
+訊號不只是鍵盤觸發的——任何（有權限的）行程都能用 `kill <訊號> <pid>` 對另一個行程送出訊號。`signal_demo` 特地用 `getpid()` 印出自己的 PID，方便另一個終端機鎖定它。`SIGKILL`（訊號 9）是核心保證「行程一定能被強制終止」的手段，這也是為什麼 `kill -9` 是程式卡死時的最後手段。
+
+### 2. 檔案權限
+
+```text
+-rwxr-xr-x
+ owner  group  others
+```
+
+每個檔案對**擁有者**、**群組**、**其他所有人**分別有獨立的讀/寫/執行權限。同一個改動可以用兩種方式寫：
+
+| 目標 | 符號式 | 數字式 |
+|---|---|---|
+| 幫擁有者加上執行權 | `chmod u+x file` | `chmod 744 file` |
+| 拿掉群組的寫入權 | `chmod g-w file` | `chmod 644 file` |
+| 讓所有人唯讀 | `chmod a=r file` | `chmod 444 file` |
+
+數字式是把每組的 `read(4) + write(2) + execute(1)` 加總。拿掉執行位元（`chmod 644 signal_demo`）會讓程式被 `Permission denied` 擋下；加回去（`chmod 755 signal_demo`）就能再跑。
+
+權限（`rwx`）跟**擁有權**是分開的系統——`ls -l` 在權限字串後面印出的那兩欄（例如 `user314 user314`）才是擁有權。`chown` 改擁有者，`chgrp` 改擁有群組。
+
+### 3. `PATH` 環境變數
+
+`PATH` 其實就是一串用冒號分開的資料夾清單，例如：
+
+```text
+/home/user/my_cmds:/usr/local/bin:/usr/bin:/bin:/usr/games
+```
+
+當你打一個不含斜線的指令名稱，shell 會「由左到右」依序檢查每個資料夾，執行第一個找到的可執行檔——這也是為什麼順序很重要：加在 PATH **最前面**的資料夾比系統資料夾更早被檢查；加在**最後面**則最後才被檢查。`.bashrc` 在每次開啟新 shell 時都會被讀取，這就是為什麼 `export PATH=...` 要寫在那裡，而 `source ~/.bashrc` 可以立刻讓它生效、不用重開機。
+
+### 4. 架構驗證
+
+```sh
+uname -m        # aarch64
+file signal_demo  # ELF 64-bit ... ARM aarch64
+```
+
+C 語言「原始碼」完全跨平台——同一份 `signal.h` 程式碼在 x86 或 ARM 上都能原封不動編譯——但**編譯完成的執行檔是跟特定架構綁死的**。在這台 ARM64 機器上編譯出來的執行檔，沒辦法直接搬到 x86 機器上執行。
+
+## 專案結構
+
+```text
+.
+├── src/
+│   ├── signal_demo.c    # 主程式：攔截 SIGINT + SIGTERM，印出自己的 PID
+│   └── plain_demo.c     # 沒有任何訊號處理的基準程式，用來對照
+├── docs/
+│   ├── Linux_Practicum_Final_Report.pptx   # 完整簡報，含英文講稿
+│   └── Chinese_Study_Guide.md               # 逐頁中文解說（個人複習用）
+├── Makefile
+├── LICENSE
+├── README.md         # 英文版
+└── README.zh-TW.md   # 這份文件（繁體中文版）
+```
+
+## 課程對照
+
+| 課程單元 | 專案對應實作 | 重要性 |
+|---|---|---|
+| 行程與訊號 | `signal(SIGINT, handler)` 攔截 `Ctrl+C` | 優雅關閉，而非直接當機 |
+| 檔案權限與擁有權 | `chmod 644/755/u+x`、`chown`、`chgrp` | 多人共用系統的存取控制基礎 |
+| 環境變數 `PATH` | 在 `~/.bashrc` 裡 `export PATH`，搭配 `which` / `type` | 讓任何工具都能像系統指令一樣全域使用 |
+| 軟體安裝 | `apt install build-essential` | 建立整個專案依賴的 GCC 工具鏈 |
+
+## 完整中文導讀
+
+想要逐張投影片、更完整的中文解說（含每一頁的「一句話重點」跟關鍵英文詞彙對照表），請看：[`docs/Chinese_Study_Guide.md`](docs/Chinese_Study_Guide.md)。
+
+## 授權
+
+[MIT](LICENSE)
