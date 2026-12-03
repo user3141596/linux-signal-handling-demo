@@ -171,7 +171,8 @@ C source code is fully portable — the same `signal.h` code compiles unchanged 
 │   ├── signal_demo.c    # main program: catches SIGINT + SIGTERM, prints its own PID
 │   └── plain_demo.c     # baseline program with NO signal handling, for comparison
 ├── docs/
-│   └── Linux_Practicum_Final_Report.pptx   # full slide deck with speaker notes
+│   ├── Linux_Practicum_Final_Report.pptx   # full slide deck with speaker notes
+│   └── Chinese_Study_Guide.html            # slide-by-slide Chinese explanation (personal study aid)
 ├── Makefile
 ├── LICENSE
 └── README.md
