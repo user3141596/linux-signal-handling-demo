@@ -1,0 +1,5 @@
+signal_demo
+plain_demo
+*.o
+*.out
+.DS_Store
