@@ -11,7 +11,7 @@ This started as the final project for a Linux Practicum (Linux實務) course, bu
 - [Why this project?](#why-this-project)
 - [Features](#features)
 - [Demo](#demo)
-- [Requirements](#requirements)
+- [Requirements](#requirements) — Linux, macOS, and Windows (via WSL)
 - [Build & Run](#build--run)
 - [Install it as a system command](#install-it-as-a-system-command-path-demo)
 - [How It Works](#how-it-works)
@@ -70,8 +70,23 @@ No message, no cleanup — the process just disappears. That difference is the w
 
 ## Requirements
 
-- A Linux machine or VM (tested on Ubuntu 26.04 LTS, ARM64)
-- GCC (`sudo apt install build-essential` on Debian/Ubuntu)
+This project uses POSIX APIs (`signal.h`, `unistd.h`, `chmod`-style permissions), so it runs natively on any Unix-like system:
+
+| Platform | Support | Notes |
+|---|---|---|
+| **Linux** | ✅ Native | Tested on Ubuntu 26.04 LTS, ARM64. GCC: `sudo apt install build-essential` |
+| **macOS** | ✅ Native | macOS is POSIX-based — no VM needed. Install Xcode Command Line Tools: `xcode-select --install`, then `gcc`/`clang` and every command below work the same |
+| **Windows** | ⚠️ Via WSL | Plain Windows (cmd/PowerShell) has no `chmod`, no POSIX signals like `SIGTERM`, and a different `PATH` model. Use **[WSL](https://learn.microsoft.com/windows/wsl/install)** to run a real Linux environment instead |
+
+<details>
+<summary>Setting up WSL on Windows</summary>
+
+```powershell
+wsl --install
+```
+
+Restart when prompted, open the installed **Ubuntu** app from the Start menu, and follow the exact same build/run instructions below — every command in this README works unchanged inside WSL.
+</details>
 
 ## Build & Run
 

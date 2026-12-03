@@ -11,7 +11,7 @@
 - [為什麼做這個專案？](#為什麼做這個專案)
 - [功能](#功能)
 - [示範](#示範)
-- [環境需求](#環境需求)
+- [環境需求](#環境需求) — Linux、macOS、Windows（透過 WSL）皆可
 - [編譯與執行](#編譯與執行)
 - [把它安裝成系統指令](#把它安裝成系統指令-path-示範)
 - [原理說明](#原理說明)
@@ -71,8 +71,23 @@ $
 
 ## 環境需求
 
-- 一台 Linux 機器或虛擬機（已在 Ubuntu 26.04 LTS、ARM64 上測試過）
-- GCC（Debian / Ubuntu 上執行 `sudo apt install build-essential`）
+這個專案用的是 **POSIX API**（`signal.h`、`unistd.h`、`chmod` 權限系統），所以任何類 Unix 系統上都能原生執行：
+
+| 系統 | 支援度 | 說明 |
+|---|---|---|
+| **Linux** | ✅ 原生支援 | 已在 Ubuntu 26.04 LTS、ARM64 測試過。安裝 GCC：`sudo apt install build-essential` |
+| **macOS** | ✅ 原生支援 | macOS 底層也是 POSIX 系統，**不需要任何虛擬機**。安裝 Xcode Command Line Tools：`xcode-select --install`，裝好之後直接在「終端機」App 裡用 `gcc` / `clang`，下面所有指令都通用 |
+| **Windows** | ⚠️ 需透過 WSL | 原生 Windows（cmd / PowerShell）沒有 `chmod` 權限系統、沒有 `SIGTERM` 這種 POSIX 訊號機制，`PATH` 的運作方式也不一樣。建議安裝 **[WSL](https://learn.microsoft.com/zh-tw/windows/wsl/install)**，在 Windows 裡跑一個真正的 Linux 環境 |
+
+<details>
+<summary>在 Windows 上設定 WSL</summary>
+
+```powershell
+wsl --install
+```
+
+依指示重新開機，從「開始」選單打開安裝好的 **Ubuntu** App，接下來照本文件下面的編譯／執行步驟做，指令完全不用改，在 WSL 裡一樣能跑。
+</details>
 
 ## 編譯與執行
 
