@@ -17,6 +17,7 @@ This started as the final project for a Linux Practicum (Linux實務) course, bu
 - [How It Works](#how-it-works)
 - [Project Structure](#project-structure)
 - [Course Context](#course-context)
+- [Advanced Demo: Safe Data Logging](#advanced-demo-safe-data-logging)
 - [License](#license)
 
 ## Why this project?
@@ -30,6 +31,7 @@ Linux courses usually teach commands, permissions, process control, and environm
 - Demonstrates both numeric (`chmod 755`) and symbolic (`chmod u+x`) permission changes
 - Shows how to register a program in `PATH` so it behaves like a built-in command (`ls`, `gcc`, etc.)
 - Verified to build and run correctly on ARM64 (`aarch64`), not just traditional x86
+- **Advanced:** [`data_logger`](#advanced-demo-safe-data-logging) — a program that writes data continuously and supports a safe Ctrl+C shutdown, a forced double-Ctrl+C quit, and a live progress query over `SIGUSR1`, compared against an unhandled baseline that loses data
 
 ## Demo
 
@@ -187,8 +189,10 @@ C source code is fully portable — the same `signal.h` code compiles unchanged 
 ```text
 .
 ├── src/
-│   ├── signal_demo.c    # main program: catches SIGINT + SIGTERM, prints its own PID
-│   └── plain_demo.c     # baseline program with NO signal handling, for comparison
+│   ├── signal_demo.c           # catches SIGINT + SIGTERM, prints its own PID
+│   ├── plain_demo.c            # baseline program with NO signal handling, for comparison
+│   ├── data_logger.c           # advanced demo: safe shutdown, force-quit, live progress query
+│   └── data_logger_unsafe.c    # same workload, NO signal handling — shows real data loss
 ├── docs/
 │   ├── Linux_Practicum_Final_Report.pptx   # full slide deck with speaker notes
 │   ├── Chinese_Study_Guide.md               # slide-by-slide Chinese explanation (personal study aid)
@@ -207,6 +211,82 @@ C source code is fully portable — the same `signal.h` code compiles unchanged 
 | File Permissions & Ownership       | `chmod 644/755/u+x`, `chown`, `chgrp`             | Access control fundamentals for multi-user systems           |
 | Environment Variable `PATH`        | `export PATH` in `~/.bashrc`, `which` / `type`    | Makes any tool globally accessible, like a system command    |
 | Software Installation              | `apt install build-essential`                     | Sets up the GCC toolchain the whole project depends on       |
+
+## Advanced Demo: Safe Data Logging
+
+The `signal_demo` program above proves a process *can* catch a signal. `data_logger` goes further: it's a small program that does real, continuous work — writing timestamped records to a log file once a second — and uses signals to answer three practical questions:
+
+1. **What happens if I interrupt it safely?** (`Ctrl+C` once)
+2. **What happens if I don't want to wait, and need it dead right now?** (`Ctrl+C` twice)
+3. **Can I check on it without stopping it?** (`kill -SIGUSR1 <pid>`)
+
+...and `data_logger_unsafe` does the *exact same work* with no signal handling at all, so you can compare what "safe" is actually buying you.
+
+`make` already built both binaries (see [Build & Run](#build--run)).
+
+### 1. The unhandled baseline loses data
+
+```sh
+./data_logger_unsafe
+```
+
+Let it print a few "Working... record N" lines, then press `Ctrl+C`. The default `SIGINT` action kills the process immediately — including whatever was still sitting in the log file's write buffer, since the file was never `fflush()`'d or `fclose()`'d:
+
+```sh
+cat progress_unsafe.log
+```
+
+Despite the terminal showing several "Working..." lines, this file is often **empty** or missing the last few records entirely. The data was never lost from the terminal — `stdout` is line-buffered on a real terminal and prints immediately — but the *file* output, which is fully buffered, never made it to disk.
+
+### 2. A single Ctrl+C saves everything
+
+```sh
+./data_logger
+```
+
+Press `Ctrl+C` once. `data_logger` catches `SIGINT`, stops the loop, and spends a few seconds explicitly saving:
+
+```text
+[Signal] SIGINT caught. Saving progress and shutting down safely... (press Ctrl+C again to force quit immediately)
+[Shutdown] Saving final data, please wait... (press Ctrl+C again to abort immediately)
+[Safe Shutdown] Flushed and saved 7 records to progress_safe.log. Goodbye.
+```
+
+```sh
+cat progress_safe.log
+```
+
+Every record printed to the terminal is in the file. Nothing is missing.
+
+### 3. A second Ctrl+C forces an immediate, unsafe exit
+
+The "saving final data" step above is deliberately not instant — real cleanup (flushing a big buffer, closing a network connection, finishing a database write) rarely is. If you don't want to wait, press `Ctrl+C` again **during that window**:
+
+```text
+[Signal] Second SIGINT caught. Forcing immediate exit — any unsaved data will be lost!
+```
+
+The process exits immediately via `_exit()`, skipping the `fflush()`/`fclose()` that was about to run. `progress_safe.log` ends up empty — proof that even the "safe" program is only safe if you let its shutdown finish.
+
+### 4. Checking progress without stopping
+
+From a second terminal, using the PID the program printed on startup:
+
+```sh
+kill -SIGUSR1 <pid>
+```
+
+The running `data_logger` prints its current record count and keeps going — no interruption, no exit:
+
+```text
+[Progress] 12 records processed so far (pending flush).
+```
+
+### Why this works the way it does
+
+- **Handlers only set flags.** `handle_sigint` and `handle_sigusr1` just set `volatile sig_atomic_t` variables; the main loop does the actual work (checking the flag, printing progress, flushing the file). This matters because most C library functions — including `printf`/`fprintf` — are not guaranteed *async-signal-safe* to call from inside a signal handler.
+- **The one exception is the forced quit**, which has to be genuinely immediate rather than waiting for the main loop to notice a flag. Its handler calls `write()` and `_exit()` directly — both of which *are* async-signal-safe — instead of `printf()`/`exit()`.
+- **Signal counting, not toggling**, distinguishes the first `Ctrl+C` from the second: a `static volatile sig_atomic_t sigint_count` increments on every `SIGINT`, and the handler branches on whether this is the 1st or a later one.
 
 ## License
 

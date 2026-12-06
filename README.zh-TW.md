@@ -17,6 +17,7 @@
 - [原理說明](#原理說明)
 - [專案結構](#專案結構)
 - [課程對照](#課程對照)
+- [進階示範：安全資料紀錄程式](#進階示範安全資料紀錄程式)
 - [完整中文導讀](#完整中文導讀)
 - [授權](#授權)
 
@@ -31,6 +32,7 @@ Linux 課程通常把指令、權限、行程控制、環境變數當成各自�
 - 同時示範數字式（`chmod 755`）與符號式（`chmod u+x`）兩種權限寫法
 - 示範如何把程式註冊進 `PATH`，讓它表現得像內建指令（`ls`、`gcc` 等）一樣
 - 已驗證在 ARM64（`aarch64`）上能正確編譯與執行，不只是傳統 x86
+- **進階**：[`data_logger`](#進階示範安全資料紀錄程式)——一支持續寫入資料的程式，支援安全的 Ctrl+C 關閉、第二次 Ctrl+C 強制退出、以及透過 `SIGUSR1` 查詢即時進度，並對照一個沒有訊號處理、會真正遺失資料的版本
 
 ## 示範
 
@@ -188,8 +190,10 @@ C 語言「原始碼」完全跨平台——同一份 `signal.h` 程式碼在 x8
 ```text
 .
 ├── src/
-│   ├── signal_demo.c    # 主程式：攔截 SIGINT + SIGTERM，印出自己的 PID
-│   └── plain_demo.c     # 沒有任何訊號處理的基準程式，用來對照
+│   ├── signal_demo.c           # 攔截 SIGINT + SIGTERM，印出自己的 PID
+│   ├── plain_demo.c            # 沒有任何訊號處理的基準程式，用來對照
+│   ├── data_logger.c           # 進階示範：安全關閉、強制退出、即時進度查詢
+│   └── data_logger_unsafe.c    # 同樣的工作內容，但沒有訊號處理 —— 真的會遺失資料
 ├── docs/
 │   ├── Linux_Practicum_Final_Report.pptx   # 完整簡報，含英文講稿
 │   ├── Chinese_Study_Guide.md               # 逐頁中文解說（個人複習用）
@@ -208,6 +212,82 @@ C 語言「原始碼」完全跨平台——同一份 `signal.h` 程式碼在 x8
 | 檔案權限與擁有權 | `chmod 644/755/u+x`、`chown`、`chgrp` | 多人共用系統的存取控制基礎 |
 | 環境變數 `PATH` | 在 `~/.bashrc` 裡 `export PATH`，搭配 `which` / `type` | 讓任何工具都能像系統指令一樣全域使用 |
 | 軟體安裝 | `apt install build-essential` | 建立整個專案依賴的 GCC 工具鏈 |
+
+## 進階示範：安全資料紀錄程式
+
+前面的 `signal_demo` 證明了一個行程「可以」攔截訊號。`data_logger` 更進一步：它是一支真的在做事的程式——每秒把一筆帶時間戳記的紀錄寫進檔案——並用訊號回答三個實際的問題：
+
+1. **安全中斷它會怎樣？**（按一次 `Ctrl+C`）
+2. **不想等了、現在就要它死掉怎麼辦？**（連按兩次 `Ctrl+C`）
+3. **可以在不中斷它的情況下查看進度嗎？**（`kill -SIGUSR1 <pid>`）
+
+而 `data_logger_unsafe` 做的是**一模一樣的工作**，但完全沒有訊號處理，拿來對照「安全」到底帶來了什麼差別。
+
+`make` 已經把這兩支程式都編譯好了（見[編譯與執行](#編譯與執行)）。
+
+### 1. 沒有處理訊號的版本會遺失資料
+
+```sh
+./data_logger_unsafe
+```
+
+讓它印幾行「Working... record N」，然後按 `Ctrl+C`。預設的 `SIGINT` 動作會立刻終止程式——包括檔案寫入緩衝區裡還沒寫進磁碟的那些紀錄，因為程式從來沒有呼叫 `fflush()` 或 `fclose()`：
+
+```sh
+cat progress_unsafe.log
+```
+
+儘管終端機印出了好幾行「Working...」，這個檔案常常是**空的**，或是漏掉最後幾筆紀錄。資料並不是從終端機消失的——`stdout` 接到真正的終端機時是「行緩衝」，會立刻印出來——但寫進「檔案」的那份輸出是「全緩衝」，根本沒機會寫進磁碟。
+
+### 2. 按一次 Ctrl+C 會完整存檔
+
+```sh
+./data_logger
+```
+
+按一次 `Ctrl+C`。`data_logger` 會攔截 `SIGINT`、停止迴圈，花幾秒鐘明確地存檔：
+
+```text
+[Signal] SIGINT caught. Saving progress and shutting down safely... (press Ctrl+C again to force quit immediately)
+[Shutdown] Saving final data, please wait... (press Ctrl+C again to abort immediately)
+[Safe Shutdown] Flushed and saved 7 records to progress_safe.log. Goodbye.
+```
+
+```sh
+cat progress_safe.log
+```
+
+終端機印出的每一筆紀錄，檔案裡都有，一筆不少。
+
+### 3. 第二次 Ctrl+C 會強制立即退出
+
+上面「正在存檔」那一步是刻意設計成不會瞬間完成的——真實世界的收尾工作（存一大塊緩衝區、關閉網路連線、完成一筆資料庫交易）通常也不會是瞬間的。如果你不想等，**在那個等待的時間窗口裡**再按一次 `Ctrl+C`：
+
+```text
+[Signal] Second SIGINT caught. Forcing immediate exit — any unsaved data will be lost!
+```
+
+程式會透過 `_exit()` 立刻結束，直接跳過原本準備執行的 `fflush()` / `fclose()`。`progress_safe.log` 最後會是空的——證明就算是「安全版」的程式，也只有在讓它把關閉流程跑完的情況下才是安全的。
+
+### 4. 不中斷程式、直接查詢進度
+
+從第二個終端機，用程式啟動時印出的 PID：
+
+```sh
+kill -SIGUSR1 <pid>
+```
+
+正在執行的 `data_logger` 會印出目前的紀錄筆數，然後繼續跑——不會中斷、也不會結束：
+
+```text
+[Progress] 12 records processed so far (pending flush).
+```
+
+### 為什麼要這樣設計
+
+- **處理函式只負責設定旗標。** `handle_sigint` 和 `handle_sigusr1` 都只是設定 `volatile sig_atomic_t` 變數；真正做事的是主迴圈（檢查旗標、印進度、存檔）。這樣做的原因是：大多數 C 標準函式庫的函式——包括 `printf` / `fprintf`——都**不保證**在訊號處理函式裡呼叫是安全的（not async-signal-safe）。
+- **唯一的例外是強制退出**，因為它必須真的「立刻」發生，不能等主迴圈下一輪才注意到旗標。它的處理函式直接呼叫 `write()` 和 `_exit()`——這兩個函式才真的是 async-signal-safe 的——而不是 `printf()` / `exit()`。
+- **用「計數」而不是「切換」**來分辨第一次跟第二次 `Ctrl+C`：一個 `static volatile sig_atomic_t sigint_count` 每收到一次 `SIGINT` 就加一，處理函式再依據這是第 1 次還是之後的次數來決定分支。
 
 ## 完整中文導讀
 

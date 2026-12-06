@@ -150,3 +150,7 @@ file ~/my_cmds/signal_demo
 ## 完成
 
 跑完以上九步，你就從零自己打出了一個會處理 Linux 訊號、權限、PATH 的程式，不是用別人現成的檔案。想比較一下跟原本 repo 裡的版本是不是一樣，可以參考 [`src/signal_demo.c`](../src/signal_demo.c)。更完整的原理說明可以看 [`README.zh-TW.md`](../README.zh-TW.md) 的「原理說明」章節，或 [`Chinese_Study_Guide.md`](Chinese_Study_Guide.md) 的逐頁簡報解說。
+
+## 加碼：更進階的示範
+
+想看一個「真的在做事」的程式怎麼用訊號做安全關閉、強制退出、即時查詢進度，可以接著玩玩 `data_logger` 跟 `data_logger_unsafe`（repo 裡已經寫好了，`make` 就會一起編譯出來）。完整操作步驟跟為什麼這樣設計，請看 [`README.zh-TW.md`](../README.zh-TW.md#進階示範安全資料紀錄程式) 的「進階示範：安全資料紀錄程式」章節。
