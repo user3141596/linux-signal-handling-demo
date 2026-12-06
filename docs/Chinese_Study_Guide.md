@@ -135,7 +135,7 @@ $ kill -SIGKILL 4821   → 瞬間終止，無法攔截
 
 **一句話重點**：`PATH` 其實就是一串用冒號分隔的資料夾清單，shell 會「由左到右」依序搜尋，找到第一個相符的檔案就執行它。
 
-**中文詳解**：打 `echo $PATH` 會看到一整串用冒號分開的路徑，例如 `/home/user314/my_cmds:/usr/local/bin:/usr/bin:/bin:/usr/games`。當你打一個不含斜線的指令名稱時，shell 不是搜尋整個硬碟，而是照這個清單「由左到右」一個一個資料夾去找，找到第一個存在且可執行的檔案就直接執行它——這也是為什麼順序很重要：示範裡把自己的資料夾加在 PATH 最後面，所以是最後才被檢查；如果當初加在最前面，自己的 `signal_demo` 甚至可能比系統內建的同名指令更早被找到、搶先執行。兩個實用指令：`which signal_demo` 會告訴你「實際上會執行哪一個檔案」的完整路徑；`type signal_demo` 效果類似，但還會告訴你這是不是 shell 內建指令或別名（alias），而不是真正的檔案。這整套查找機制，就是這學期打過的每一個指令（`ls`、`gcc`、`apt`……）背後在用的同一套東西。
+**中文詳解**：打 `echo $PATH` 會看到一整串用冒號分開的路徑，例如 `/home/user314/my_cmds:/usr/local/bin:/usr/bin:/bin:/usr/games`。當你打一個不含斜線的指令名稱時，shell 不是搜尋整個硬碟，而是照這個清單「由左到右」一個一個資料夾去找，找到第一個存在且可執行的檔案就直接執行它——這也是為什麼順序很重要：示範裡用的指令是 `export PATH="$HOME/my_cmds:$PATH"`，這其實是把 `my_cmds` **加在整個 PATH 字串的最前面**（prepend），所以 `my_cmds` 才是最先被檢查的資料夾；如果反過來寫成 `export PATH="$PATH:$HOME/my_cmds"`（加在最後面），才會變成最後才被檢查。順序顛倒的後果是：如果 `my_cmds` 裡剛好有一個檔名跟系統指令一樣的「外部程式」（例如 `/usr/bin` 裡的），被加在前面的那個會優先執行。不過這只對 PATH 裡的「外部程式」成立——shell 本身的**內建指令（builtin，例如 `cd`、`echo`、`pwd`）在查找順序上一定排在 PATH 搜尋之前**，所以不管把自己的資料夾加在 PATH 哪個位置，都不可能蓋過真正的 builtin。兩個實用指令：`which signal_demo` 會告訴你「實際上會執行哪一個檔案」的完整路徑；`type signal_demo` 效果類似，但還會告訴你這是不是 shell 內建指令或別名（alias），而不是真正的檔案。這整套查找機制，就是這學期打過的每一個指令（`ls`、`gcc`、`apt`……）背後在用的同一套東西。
 
 **關鍵英文詞彙**：`colon-separated list`（用冒號分隔的清單）・`which / type`（查詢指令實際路徑的兩個指令）・`alias`（別名）・`built-in command`（shell 內建指令）
 
