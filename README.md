@@ -32,6 +32,7 @@ Linux courses usually teach commands, permissions, process control, and environm
 - Shows how to register a program in `PATH` so it behaves like a built-in command (`ls`, `gcc`, etc.)
 - Verified to build and run correctly on ARM64 (`aarch64`), not just traditional x86
 - **Advanced:** [`data_logger`](#advanced-demo-safe-data-logging) — a program that writes data continuously and supports a safe Ctrl+C shutdown, a forced double-Ctrl+C quit, and a live progress query over `SIGUSR1`, compared against an unhandled baseline that loses data
+- **Advanced+:** [`data_logger_plus`](#going-further-data_logger_plus) — adds a safe shutdown on `kill` (`SIGTERM`), a save-without-stopping checkpoint (`SIGUSR2`), and a save-then-pause / resume cycle (`Ctrl+Z` → `fg`)
 
 ## Demo
 
@@ -192,7 +193,8 @@ C source code is fully portable — the same `signal.h` code compiles unchanged 
 │   ├── signal_demo.c           # catches SIGINT + SIGTERM, prints its own PID
 │   ├── plain_demo.c            # baseline program with NO signal handling, for comparison
 │   ├── data_logger.c           # advanced demo: safe shutdown, force-quit, live progress query
-│   └── data_logger_unsafe.c    # same workload, NO signal handling — shows real data loss
+│   ├── data_logger_unsafe.c    # same workload, NO signal handling — shows real data loss
+│   └── data_logger_plus.c      # data_logger + safe kill, save-now checkpoint, save-then-pause/resume
 ├── docs/
 │   ├── Linux_Practicum_Final_Report.pptx   # full slide deck with speaker notes
 │   ├── Chinese_Study_Guide.md               # slide-by-slide Chinese explanation (personal study aid)
@@ -287,6 +289,44 @@ The running `data_logger` prints its current record count and keeps going — no
 - **Handlers only set flags.** `handle_sigint` and `handle_sigusr1` just set `volatile sig_atomic_t` variables; the main loop does the actual work (checking the flag, printing progress, flushing the file). This matters because most C library functions — including `printf`/`fprintf` — are not guaranteed *async-signal-safe* to call from inside a signal handler.
 - **The one exception is the forced quit**, which has to be genuinely immediate rather than waiting for the main loop to notice a flag. Its handler calls `write()` and `_exit()` directly — both of which *are* async-signal-safe — instead of `printf()`/`exit()`.
 - **Signal counting, not toggling**, distinguishes the first `Ctrl+C` from the second: a `static volatile sig_atomic_t sigint_count` increments on every `SIGINT`, and the handler branches on whether this is the 1st or a later one.
+
+### Going further: `data_logger_plus`
+
+`data_logger` protects data on `Ctrl+C`, but `kill <pid>` sends `SIGTERM`, which it does not handle, so the default action kills it and the unflushed records are lost:
+
+```text
+$ ./data_logger &        # let it write a few records
+$ kill <pid>
+Terminated
+$ wc -l < progress_safe.log
+0
+```
+
+`data_logger_plus` keeps everything `data_logger` does and adds three things, so the same program shows that signals can **protect data, control the process, and report progress**, not only stop it:
+
+| Signal              | How to send it       | What `data_logger_plus` does                         |
+|---------------------|----------------------|------------------------------------------------------|
+| `SIGINT`            | `Ctrl+C`             | save everything, then exit safely                    |
+| `SIGINT` (2nd)      | `Ctrl+C` again       | force quit now (unsaved data lost)                   |
+| `SIGTERM`           | `kill <pid>`         | **new:** same safe shutdown as `Ctrl+C`              |
+| `SIGUSR1`           | `kill -USR1 <pid>`   | print written / saved / in-memory counts, keep going |
+| `SIGUSR2`           | `kill -USR2 <pid>`   | **new:** save to disk now, keep running              |
+| `SIGTSTP`/`SIGCONT` | `Ctrl+Z`, then `fg`  | **new:** save first, pause, then resume              |
+| `SIGKILL`           | `kill -9 <pid>`      | cannot be caught, so data is lost (by design)        |
+
+Run it in one terminal and send signals from a second one:
+
+```sh
+./data_logger_plus            # terminal A: note the PID it prints
+kill -USR1 <pid>              # terminal B: progress, e.g. 8 written, 0 saved
+kill -USR2 <pid>              # checkpoint: records are now on disk
+wc -l < progress_plus.log     # the file grows while the program keeps running
+kill <pid>                    # safe shutdown: every record is saved
+```
+
+For pause and resume, press `Ctrl+Z` in terminal A. The program saves first, then stops itself with `raise(SIGSTOP)`; `ps -o stat= -p <pid>` shows `T` and the log stops growing. Type `fg` and it prints `[Resume]` and carries on from the next record.
+
+Why `SIGTSTP` is caught instead of left to the default: the default action stops the process with unsaved data still in memory. Catching it lets the program flush first and then stop for real with `SIGSTOP`, which cannot be caught.
 
 ## License
 

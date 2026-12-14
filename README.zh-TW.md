@@ -33,6 +33,7 @@ Linux 課程通常把指令、權限、行程控制、環境變數當成各自�
 - 示範如何把程式註冊進 `PATH`，讓它表現得像內建指令（`ls`、`gcc` 等）一樣
 - 已驗證在 ARM64（`aarch64`）上能正確編譯與執行，不只是傳統 x86
 - **進階**：[`data_logger`](#進階示範安全資料紀錄程式)——一支持續寫入資料的程式，支援安全的 Ctrl+C 關閉、第二次 Ctrl+C 強制退出、以及透過 `SIGUSR1` 查詢即時進度，並對照一個沒有訊號處理、會真正遺失資料的版本
+- **進階+**：[`data_logger_plus`](#再進一步data_logger_plus)——加上 `kill`（`SIGTERM`）也能安全關閉、不停機存檔（`SIGUSR2`）、以及先存檔再暫停／繼續（`Ctrl+Z` → `fg`）
 
 ## 示範
 
@@ -193,7 +194,8 @@ C 語言「原始碼」完全跨平台——同一份 `signal.h` 程式碼在 x8
 │   ├── signal_demo.c           # 攔截 SIGINT + SIGTERM，印出自己的 PID
 │   ├── plain_demo.c            # 沒有任何訊號處理的基準程式，用來對照
 │   ├── data_logger.c           # 進階示範：安全關閉、強制退出、即時進度查詢
-│   └── data_logger_unsafe.c    # 同樣的工作內容，但沒有訊號處理 —— 真的會遺失資料
+│   ├── data_logger_unsafe.c    # 同樣的工作內容，但沒有訊號處理 —— 真的會遺失資料
+│   └── data_logger_plus.c      # data_logger 再加上：kill 安全關閉、不停機存檔、先存檔再暫停／繼續
 ├── docs/
 │   ├── Linux_Practicum_Final_Report.pptx   # 完整簡報，含英文講稿
 │   ├── Chinese_Study_Guide.md               # 逐頁中文解說（個人複習用）
@@ -288,6 +290,44 @@ kill -SIGUSR1 <pid>
 - **處理函式只負責設定旗標。** `handle_sigint` 和 `handle_sigusr1` 都只是設定 `volatile sig_atomic_t` 變數；真正做事的是主迴圈（檢查旗標、印進度、存檔）。這樣做的原因是：大多數 C 標準函式庫的函式——包括 `printf` / `fprintf`——都**不保證**在訊號處理函式裡呼叫是安全的（not async-signal-safe）。
 - **唯一的例外是強制退出**，因為它必須真的「立刻」發生，不能等主迴圈下一輪才注意到旗標。它的處理函式直接呼叫 `write()` 和 `_exit()`——這兩個函式才真的是 async-signal-safe 的——而不是 `printf()` / `exit()`。
 - **用「計數」而不是「切換」**來分辨第一次跟第二次 `Ctrl+C`：一個 `static volatile sig_atomic_t sigint_count` 每收到一次 `SIGINT` 就加一，處理函式再依據這是第 1 次還是之後的次數來決定分支。
+
+### 再進一步：`data_logger_plus`
+
+`data_logger` 在按 `Ctrl+C` 時會保護資料，但 `kill <pid>` 送出的是 `SIGTERM`，它沒有處理，於是預設動作直接把程式結束，還沒寫進磁碟的紀錄全部遺失：
+
+```text
+$ ./data_logger &        # 讓它寫幾筆紀錄
+$ kill <pid>
+Terminated
+$ wc -l < progress_safe.log
+0
+```
+
+`data_logger_plus` 保留 `data_logger` 原本的全部功能，再加三件事，讓同一支程式證明訊號不只是用來停止程式，還能**保護資料、控制行程、查詢工作進度**：
+
+| 訊號 | 怎麼送 | `data_logger_plus` 會做什麼 |
+|---|---|---|
+| `SIGINT` | `Ctrl+C` | 全部存檔後安全結束 |
+| `SIGINT`（第二次） | 再按一次 `Ctrl+C` | 立刻強制結束（沒存的資料會遺失） |
+| `SIGTERM` | `kill <pid>` | **新增：**跟 `Ctrl+C` 一樣安全關閉 |
+| `SIGUSR1` | `kill -USR1 <pid>` | 印出已寫入、已存檔、還在記憶體裡的筆數，繼續跑 |
+| `SIGUSR2` | `kill -USR2 <pid>` | **新增：**立刻存檔，程式繼續跑 |
+| `SIGTSTP` / `SIGCONT` | `Ctrl+Z`，再輸入 `fg` | **新增：**先存檔再暫停，之後繼續 |
+| `SIGKILL` | `kill -9 <pid>` | 無法攔截，資料會遺失（這是刻意的對照） |
+
+在一個終端機執行，從第二個終端機送訊號：
+
+```sh
+./data_logger_plus            # 終端機 A：記下它印出的 PID
+kill -USR1 <pid>              # 終端機 B：查進度，例如 8 筆已寫入、0 筆已存檔
+kill -USR2 <pid>              # 存檔點：紀錄已經寫進磁碟
+wc -l < progress_plus.log     # 程式還在跑，檔案行數已經增加
+kill <pid>                    # 安全關閉：每一筆都存好了
+```
+
+暫停與繼續：在終端機 A 按 `Ctrl+Z`。程式會先存檔，再用 `raise(SIGSTOP)` 讓自己真的停下來；`ps -o stat= -p <pid>` 會顯示 `T`，檔案也不再增加。輸入 `fg` 後它會印出 `[Resume]`，從下一筆接著寫。
+
+為什麼要攔截 `SIGTSTP`，而不是用預設動作：預設動作會在資料還留在記憶體時就把程式停住。攔截之後，程式可以先存檔，再用無法攔截的 `SIGSTOP` 真正停下來。
 
 ## 完整中文導讀
 
