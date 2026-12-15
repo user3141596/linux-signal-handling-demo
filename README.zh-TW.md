@@ -2,7 +2,7 @@
 
 [English](README.md) · **繁體中文**
 
-一個小型 C 專案，在單一個終端機程式裡示範三個 Linux 核心機制：**訊號處理（signal handling）**、**檔案權限（file permissions）**、以及 **`PATH` 環境變數**。開發與測試環境為 MacBook Air（M5）上 VMware Fusion 跑的 Ubuntu 26.04 LTS（ARM64 / `aarch64`）。
+一個小型 C 專案，在單一個終端機程式裡示範三個 Linux 核心機制：**訊號處理（signal handling）**、**檔案權限（file permissions）**、以及 **`PATH` 環境變數**。開發與測試環境為 MacBook Air（M5）上 VMware Fusion 跑的 Ubuntu 26.04 LTS（ARM64 / `aarch64`），以及 Windows 筆電上 VirtualBox 跑的 Ubuntu 22.04 LTS（x86_64）。
 
 這個專案原本是「Linux Practicum（Linux實務）」課程的期末報告，但這裡示範的每個概念——攔截訊號、控制檔案權限、把指令註冊進 `PATH`——在日常的 Linux 系統管理與系統程式設計裡都用得到。
 
@@ -31,7 +31,7 @@ Linux 課程通常把指令、權限、行程控制、環境變數當成各自�
 - 附上一支沒有任何訊號處理的基準程式（`plain_demo`），對照出核心的預設行為
 - 同時示範數字式（`chmod 755`）與符號式（`chmod u+x`）兩種權限寫法
 - 示範如何把程式註冊進 `PATH`，讓它表現得像內建指令（`ls`、`gcc` 等）一樣
-- 已驗證在 ARM64（`aarch64`）上能正確編譯與執行，不只是傳統 x86
+- 已驗證同一份程式碼和 Makefile 在 ARM64（`aarch64`）與 x86_64 上都能直接編譯與執行
 - **進階**：[`data_logger`](#進階示範安全資料紀錄程式)——一支持續寫入資料的程式，支援安全的 Ctrl+C 關閉、第二次 Ctrl+C 強制退出、以及透過 `SIGUSR1` 查詢即時進度，並對照一個沒有訊號處理、會真正遺失資料的版本
 - **進階+**：[`data_logger_plus`](#再進一步data_logger_plus)——加上 `kill`（`SIGTERM`）也能安全關閉、不停機存檔（`SIGUSR2`）、以及先存檔再暫停／繼續（`Ctrl+Z` → `fg`）
 
@@ -78,7 +78,7 @@ $
 
 | 系統 | 支援度 | 說明 |
 |---|---|---|
-| **Linux** | ✅ 原生支援 | 已在 Ubuntu 26.04 LTS、ARM64 測試過。安裝 GCC：`sudo apt install build-essential` |
+| **Linux** | ✅ 原生支援 | 已在 Ubuntu 26.04 LTS（ARM64）與 Ubuntu 22.04 LTS（x86_64）測試過。安裝 GCC：`sudo apt install build-essential` |
 | **macOS** | ✅ 原生支援 | macOS 底層也是 POSIX 系統，**不需要任何虛擬機**。安裝 Xcode Command Line Tools：`xcode-select --install`，裝好之後直接在「終端機」App 裡用 `gcc` / `clang`，下面所有指令都通用 |
 | **Windows** | ⚠️ 需透過 WSL | 原生 Windows（cmd / PowerShell）沒有 `chmod` 權限系統、沒有 `SIGTERM` 這種 POSIX 訊號機制，`PATH` 的運作方式也不一樣。建議安裝 **[WSL](https://learn.microsoft.com/zh-tw/windows/wsl/install)**，在 Windows 裡跑一個真正的 Linux 環境 |
 
@@ -210,7 +210,7 @@ C 語言「原始碼」完全跨平台——同一份 `signal.h` 程式碼在 x8
 
 | 課程單元 | 專案對應實作 | 重要性 |
 |---|---|---|
-| 行程與訊號 | `signal(SIGINT, handler)` 攔截 `Ctrl+C` | 優雅關閉，而非直接當機 |
+| 行程與訊號 | 用 `sigaction` 處理 6 個訊號，handler 只設 flag | 程式停下來之前資料已經存好 |
 | 檔案權限與擁有權 | `chmod 644/755/u+x`、`chown`、`chgrp` | 多人共用系統的存取控制基礎 |
 | 環境變數 `PATH` | 在 `~/.bashrc` 裡 `export PATH`，搭配 `which` / `type` | 讓任何工具都能像系統指令一樣全域使用 |
 | 軟體安裝 | `apt install build-essential` | 建立整個專案依賴的 GCC 工具鏈 |

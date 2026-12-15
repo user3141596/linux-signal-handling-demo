@@ -2,7 +2,7 @@
 
 **English** · [繁體中文](README.zh-TW.md)
 
-A small C project that demonstrates three core Linux mechanisms in one terminal program: **signal handling**, **file permissions**, and the **`PATH` environment variable**. Built and tested on Ubuntu 26.04 LTS (ARM64 / `aarch64`) running in a VM on a MacBook Air (M5).
+A small C project that demonstrates three core Linux mechanisms in one terminal program: **signal handling**, **file permissions**, and the **`PATH` environment variable**. Built and tested on Ubuntu 26.04 LTS (ARM64 / `aarch64`) in VMware Fusion on a MacBook Air (M5), and on Ubuntu 22.04 LTS (x86_64) in VirtualBox on a Windows laptop.
 
 This started as the final project for a Linux Practicum (Linux實務) course, but every concept here — catching signals, controlling file permissions, and registering a command in `PATH` — applies to everyday Linux system administration and systems programming.
 
@@ -30,7 +30,7 @@ Linux courses usually teach commands, permissions, process control, and environm
 - A baseline program (`plain_demo`) with no signal handling, to show the default kernel behavior for comparison
 - Demonstrates both numeric (`chmod 755`) and symbolic (`chmod u+x`) permission changes
 - Shows how to register a program in `PATH` so it behaves like a built-in command (`ls`, `gcc`, etc.)
-- Verified to build and run correctly on ARM64 (`aarch64`), not just traditional x86
+- Verified to build and run unchanged on both ARM64 (`aarch64`) and x86_64 with the same Makefile
 - **Advanced:** [`data_logger`](#advanced-demo-safe-data-logging) — a program that writes data continuously and supports a safe Ctrl+C shutdown, a forced double-Ctrl+C quit, and a live progress query over `SIGUSR1`, compared against an unhandled baseline that loses data
 - **Advanced+:** [`data_logger_plus`](#going-further-data_logger_plus) — adds a safe shutdown on `kill` (`SIGTERM`), a save-without-stopping checkpoint (`SIGUSR2`), and a save-then-pause / resume cycle (`Ctrl+Z` → `fg`)
 
@@ -77,7 +77,7 @@ This project uses POSIX APIs (`signal.h`, `unistd.h`, `chmod`-style permissions)
 
 | Platform | Support | Notes |
 |---|---|---|
-| **Linux** | ✅ Native | Tested on Ubuntu 26.04 LTS, ARM64. GCC: `sudo apt install build-essential` |
+| **Linux** | ✅ Native | Tested on Ubuntu 26.04 LTS (ARM64) and Ubuntu 22.04 LTS (x86_64). GCC: `sudo apt install build-essential` |
 | **macOS** | ✅ Native | macOS is POSIX-based — no VM needed. Install Xcode Command Line Tools: `xcode-select --install`, then `gcc`/`clang` and every command below work the same |
 | **Windows** | ⚠️ Via WSL | Plain Windows (cmd/PowerShell) has no `chmod`, no POSIX signals like `SIGTERM`, and a different `PATH` model. Use **[WSL](https://learn.microsoft.com/windows/wsl/install)** to run a real Linux environment instead |
 
@@ -209,7 +209,7 @@ C source code is fully portable — the same `signal.h` code compiles unchanged 
 
 | Course Topic                      | Project Implementation                         | Why It Matters                                            |
 |------------------------------------|--------------------------------------------------|-------------------------------------------------------------|
-| Process and Signals                | `signal(SIGINT, handler)` catches `Ctrl+C`        | Graceful shutdown instead of an abrupt crash                |
+| Process and Signals                | `sigaction` handlers for 6 signals; each handler only sets a flag | Data is saved before the process stops |
 | File Permissions & Ownership       | `chmod 644/755/u+x`, `chown`, `chgrp`             | Access control fundamentals for multi-user systems           |
 | Environment Variable `PATH`        | `export PATH` in `~/.bashrc`, `which` / `type`    | Makes any tool globally accessible, like a system command    |
 | Software Installation              | `apt install build-essential`                     | Sets up the GCC toolchain the whole project depends on       |
